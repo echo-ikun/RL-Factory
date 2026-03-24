@@ -1,5 +1,11 @@
+import os
+
 import requests
 from mcp.server.fastmcp import FastMCP  # 假设您已有这个基础库
+
+
+RAG_SERVICE_URL = os.environ.get("RAG_SERVICE_URL", "http://127.0.0.1:5003/retrieve")
+RAG_REQUEST_TIMEOUT = float(os.environ.get("RAG_REQUEST_TIMEOUT", "10"))
 
 mcp = FastMCP("LocalServer")
 
@@ -15,28 +21,25 @@ def query_rag(query: str, topk: int = 3):
         str: The formatted query result
     """
     try:
+        session = requests.Session()
+        session.trust_env = False
+
         # 构建请求数据
         request_data = {
             "queries": [query],
             "topk": topk,
             "return_scores": True
         }
-        # 设置请求头和代理
+        # 设置请求头
         headers = {
             "Content-Type": "application/json"
         }
-        # 使用本地连接，绕过代理
-        proxies = {
-            "http": None,
-            "https": None
-        }
-        
-        response = requests.post(
-            "http://127.0.0.1:5003/retrieve",
+
+        response = session.post(
+            RAG_SERVICE_URL,
             json=request_data,
             headers=headers,
-            proxies=proxies,
-            timeout=10
+            timeout=RAG_REQUEST_TIMEOUT
         )
         
         response.raise_for_status()
@@ -54,7 +57,9 @@ def query_rag(query: str, topk: int = 3):
     except requests.exceptions.ConnectionError:
         return "⚠️ Unable to connect to RAG service, please ensure that the service is running"
     except requests.exceptions.RequestException as e:
-        return f"⚠️ RAG service request failed: {str(e)}\nDetail: {e.response.text if hasattr(e, 'response') else 'No detail'}"
+        response = getattr(e, "response", None)
+        detail = response.text if response is not None else "No detail"
+        return f"⚠️ RAG service request failed: {str(e)}\nDetail: {detail}"
     except Exception as e:
         return f"⚠️ RAG query failed: {str(e)}\nError type: {type(e).__name__}"
 

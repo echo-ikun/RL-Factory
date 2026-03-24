@@ -16,6 +16,13 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 
+def _env_flag(name: str, default: bool) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
 parser = argparse.ArgumentParser(description="Launch the local faiss retriever.")
 parser.add_argument("--index_path", type=str, default="index/wiki-18/e5_Flat.index", help="Corpus indexing file.")
 parser.add_argument("--corpus_path", type=str, default="retrieval-corpus/wiki-18.jsonl", help="Local corpus file.")
@@ -219,6 +226,9 @@ class DenseRetriever(BaseRetriever):
             co.useFloat16 = True
             co.shard = True
             self.index = faiss.index_cpu_to_all_gpus(self.index, co=co)
+            print("FAISS index loaded on GPU")
+        else:
+            print("FAISS index loaded on CPU")
         print(f"加载索引文件: {args.index_path}")
 
         self.corpus = load_corpus(self.corpus_path)
@@ -334,7 +344,7 @@ config = Config(
     index_path=args.index_path,
     corpus_path=args.corpus_path,
     retrieval_topk=args.topk,
-    faiss_gpu=True,
+    faiss_gpu=_env_flag("RAG_FAISS_GPU", False),
     retrieval_model_path=args.retriever_model,
     retrieval_pooling_method="mean",
     retrieval_query_max_length=256,
